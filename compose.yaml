@@ -1,0 +1,93 @@
+name: homelab-umami
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  umami:
+    image: ghcr.io/umami-software/umami:3.1.0
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${UMAMI_BIND_ADDRESS:-0.0.0.0}:${UMAMI_PORT:-3000}:3000"
+    environment:
+      APP_SECRET: "${APP_SECRET:?Set APP_SECRET in .env}"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-umami}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-umami}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend
+      - homelab_stack
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:3000/api/heartbeat >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    mem_limit: "${UMAMI_MEMORY_LIMIT:-1g}"
+    cpus: "${UMAMI_CPU_LIMIT:-2.0}"
+    stop_grace_period: 30s
+    logging: *default-logging
+
+  postgres:
+    image: postgres:15.18-alpine3.23
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-umami}"
+      POSTGRES_USER: "${POSTGRES_USER:-umami}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
+      PGDATA: /var/lib/postgresql/data/pgdata
+    command:
+      - postgres
+      - -c
+      - password_encryption=scram-sha-256
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+      - /var/run/postgresql:rw,nosuid,nodev,size=16m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    pids_limit: 256
+    mem_limit: "${POSTGRES_MEMORY_LIMIT:-1g}"
+    cpus: "${POSTGRES_CPU_LIMIT:-2.0}"
+    shm_size: 256mb
+    stop_grace_period: 60s
+    logging: *default-logging
+
+networks:
+  backend:
+    internal: true
+  homelab_stack:
+    external: true
+    name: homelab_stack

@@ -1,0 +1,47 @@
+# Runtime environment and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+secrets/
+*.key
+*.pem
+*.p12
+*.pfx
+
+# PostgreSQL runtime data
+/data/postgres/*
+!/data/postgres/.gitkeep
+
+# Database exports and local backups
+/backups/
+*.backup
+*.dump
+*.sql
+*.sql.gz
+
+# Machine-local Compose customizations
+compose.override.yaml
+compose.override.yml
+docker-compose.override.yaml
+docker-compose.override.yml
+
+# Logs, runtime files, and temporary files
+*.log
+*.pid
+*.tmp
+*.swp
+*.swo
+*~
+
+# IDE and local tooling state
+.idea/
+.vscode/
+.agents/
+.codex/
+
+# Operating-system metadata
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
