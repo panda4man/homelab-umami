@@ -22,6 +22,7 @@ services:
     networks:
       - backend
       - homelab_stack
+      - homelab_analytics
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:3000/api/heartbeat >/dev/null"]
       interval: 30s
@@ -91,3 +92,6 @@ networks:
   homelab_stack:
     external: true
     name: homelab_stack
+  homelab_analytics:
+    external: true
+    name: homelab_analytics

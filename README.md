@@ -25,12 +25,17 @@ are used.
 
 - Dockge is configured with `/mnt/user/appdata/dockge/stacks` as its stacks
   directory.
-- The external Docker network already exists and is the same network the
-  `cloudflared` tunnel container and other public-serving sites use:
+- The external Docker networks already exist. `homelab_stack` is the network
+  the `cloudflared` tunnel container and other public-serving sites use;
+  `homelab_analytics` is the shared network other services use to reach Umami
+  directly by container name:
 
   ```sh
   docker network inspect homelab_stack >/dev/null 2>&1 ||
     docker network create homelab_stack
+
+  docker network inspect homelab_analytics >/dev/null 2>&1 ||
+    docker network create homelab_analytics
   ```
 
 - The Cloudflare Tunnel container (`cloudflared`) is already running on
