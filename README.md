@@ -11,13 +11,13 @@ Install the project as:
 
 ```text
 /mnt/user/appdata/dockge/stacks/homelab-umami/
-├── compose.yaml
+├── docker-compose.yml
 ├── .env
 └── data/
     └── postgres/
 ```
 
-The PostgreSQL bind mount is relative to `compose.yaml`, so its data remains
+The PostgreSQL bind mount is relative to `docker-compose.yml`, so its data remains
 inside the Dockge stack directory. No named volumes or paths outside the stack
 are used.
 
@@ -190,7 +190,7 @@ Before an update:
 
 1. Complete and verify a QNAP backup.
 2. Review the Umami release notes and database migration notes.
-3. Change only the intended image version in `compose.yaml`.
+3. Change only the intended image version in `docker-compose.yml`.
 4. Pull and recreate the stack:
 
    ```sh
