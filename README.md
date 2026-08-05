@@ -1,8 +1,9 @@
 # Umami on Unraid
 
 A Dockge-managed Umami stack for tracking multiple sites. Umami is exposed
-through Caddy on a separate Pi, while PostgreSQL remains isolated on an
-internal Docker network.
+publicly through the existing Cloudflare Tunnel container on Unraid, reached
+over the shared `homelab_stack` docker network. PostgreSQL remains isolated
+on an internal Docker network, with no published port at all.
 
 ## Layout on Unraid
 
@@ -12,7 +13,6 @@ Install the project as:
 /mnt/user/appdata/dockge/stacks/homelab-umami/
 ├── compose.yaml
 ├── .env
-├── caddy/
 └── data/
     └── postgres/
 ```
@@ -25,17 +25,19 @@ are used.
 
 - Dockge is configured with `/mnt/user/appdata/dockge/stacks` as its stacks
   directory.
-- The external Docker network already exists:
+- The external Docker network already exists and is the same network the
+  `cloudflared` tunnel container and other public-serving sites use:
 
   ```sh
   docker network inspect homelab_stack >/dev/null 2>&1 ||
     docker network create homelab_stack
   ```
 
-- Caddy on the Pi can reach the Unraid host on TCP port 3000.
-- Public DNS points the analytics hostname at the public Caddy ingress, and
-  Pi-hole resolves that same hostname to the Pi internally.
-- TCP port 3000 is **not** forwarded through the router.
+- The Cloudflare Tunnel container (`cloudflared`) is already running on
+  Unraid and attached to `homelab_stack`.
+- No port is forwarded through the router for this stack. Umami is never
+  bound to a LAN-reachable address; the tunnel reaches it by container name
+  over the internal docker network.
 
 ## First deployment
 
@@ -84,30 +86,43 @@ From `/mnt/user/appdata/dockge/stacks/homelab-umami`:
    curl --fail http://127.0.0.1:3000/api/heartbeat
    ```
 
-6. Open `http://UNRAID_LAN_IP:3000`, sign in with the initial Umami credentials
-   (`admin` / `umami`), and change the password immediately.
+6. `UMAMI_BIND_ADDRESS` defaults to `127.0.0.1`, so port 3000 is not reachable
+   from the LAN at all — only from Unraid itself and from other containers on
+   `homelab_stack`. To sign in for the first time and change the initial
+   credentials (`admin` / `umami`), either:
 
-## Caddy and Pi-hole
+   - Open an SSH tunnel from your workstation:
+     `ssh -L 3000:127.0.0.1:3000 UNRAID_HOST`, then browse to
+     `http://127.0.0.1:3000`, or
+   - Complete the Cloudflare Tunnel setup below first, then sign in through
+     the public hostname.
 
-Copy the block in `caddy/umami.Caddyfile.example` into the Pi's Caddyfile.
-Replace:
+   Change the password immediately either way.
 
-- `ANALYTICS_HOSTNAME` with the public analytics hostname.
-- `UNRAID_LAN_IP` with Unraid's fixed LAN address.
+## Cloudflare Tunnel
 
-Caddy supplies the standard forwarded headers automatically. After reloading
-Caddy, verify:
+Umami is reached through the Cloudflare Tunnel container (`cloudflared`)
+already running on Unraid, not through a published host port. Both are
+attached to the external `homelab_stack` network, so the tunnel reaches
+Umami by container name.
+
+In the Cloudflare Zero Trust dashboard, add a **Public Hostname** entry on
+the existing tunnel:
+
+- **Subdomain/hostname**: the analytics hostname (e.g.
+  `analytics.yourdomain.com`)
+- **Service**: `http://umami:3000`
+
+No LAN IP, port forward, or reverse proxy container is needed — this mirrors
+how the tunnel already exposes your other public-serving sites.
+
+After the hostname is added, verify:
 
 ```sh
 curl --fail https://ANALYTICS_HOSTNAME/api/heartbeat
 ```
 
-Create a Pi-hole local DNS record mapping the analytics hostname to the Pi's
-LAN address. Public and internal clients then use the same HTTPS URL.
-
-The current Compose configuration binds port 3000 on all Unraid interfaces.
-Once host firewall rules are available, change `UMAMI_BIND_ADDRESS` in `.env`
-to the Unraid LAN address and allow the port only from the Pi.
+TLS, HTTP security headers, and DNS are handled by Cloudflare at the edge.
 
 ## Add websites
 
