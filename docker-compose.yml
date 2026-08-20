@@ -10,7 +10,7 @@ services:
   umami:
     image: ghcr.io/umami-software/umami:3.1.0
     init: true
-    restart: unless-stopped
+    restart: always
     ports:
       - "${UMAMI_BIND_ADDRESS:-0.0.0.0}:${UMAMI_PORT:-3000}:3000"
     environment:
@@ -44,7 +44,7 @@ services:
 
   postgres:
     image: postgres:15.18-alpine3.23
-    restart: unless-stopped
+    restart: always
     environment:
       POSTGRES_DB: "${POSTGRES_DB:-umami}"
       POSTGRES_USER: "${POSTGRES_USER:-umami}"
