@@ -1,4 +1,8 @@
-name: homelab-umami
+# Umami on VM 201 (docker-public, DMZ VLAN 60, 192.168.60.10), deployed by Dokploy.
+# Runbook: proxmox repo, docs/runbooks/pve2-vm201-docker-public.md section 12 (HOMELAB-78).
+#
+# Secrets are NOT in this repo, in Dokploy, or in a .env next to this file. They live
+# on VM 201 only, in /opt/secrets/umami/*.env (see README "Secrets").
 
 x-logging: &default-logging
   driver: json-file
@@ -11,17 +15,21 @@ services:
     image: ghcr.io/umami-software/umami:3.1.0
     init: true
     restart: always
+    # Dashboard for the LAN only: pi5 Caddy (umami.homelab) reaches this through firewall
+    # rule A3. Public sites never use it; they proxy over homelab_analytics instead.
     ports:
-      - "${UMAMI_BIND_ADDRESS:-0.0.0.0}:${UMAMI_PORT:-3000}:3000"
+      - "192.168.60.10:3000:3000"
+    env_file:
+      # APP_SECRET, DATABASE_URL
+      - /opt/secrets/umami/umami.env
     environment:
-      APP_SECRET: "${APP_SECRET:?Set APP_SECRET in .env}"
-      DATABASE_URL: "postgresql://${POSTGRES_USER:-umami}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-umami}"
+      DISABLE_TELEMETRY: "1"
     depends_on:
       postgres:
         condition: service_healthy
     networks:
       - backend
-      - homelab_stack
+      - published
       - homelab_analytics
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:3000/api/heartbeat >/dev/null"]
@@ -37,18 +45,20 @@ services:
     cap_drop:
       - ALL
     pids_limit: 256
-    mem_limit: "${UMAMI_MEMORY_LIMIT:-1g}"
-    cpus: "${UMAMI_CPU_LIMIT:-2.0}"
+    mem_limit: 1g
+    cpus: 2.0
     stop_grace_period: 30s
     logging: *default-logging
 
   postgres:
     image: postgres:15.18-alpine3.23
     restart: always
+    env_file:
+      # POSTGRES_PASSWORD
+      - /opt/secrets/umami/postgres.env
     environment:
-      POSTGRES_DB: "${POSTGRES_DB:-umami}"
-      POSTGRES_USER: "${POSTGRES_USER:-umami}"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
       PGDATA: /var/lib/postgresql/data/pgdata
     command:
@@ -56,7 +66,8 @@ services:
       - -c
       - password_encryption=scram-sha-256
     volumes:
-      - ./data/postgres:/var/lib/postgresql/data
+      # Named volume, not ./data: Dokploy re-clones this repo on every deploy.
+      - pgdata:/var/lib/postgresql/data
     networks:
       - backend
     healthcheck:
@@ -80,18 +91,25 @@ services:
       - SETGID
       - SETUID
     pids_limit: 256
-    mem_limit: "${POSTGRES_MEMORY_LIMIT:-1g}"
-    cpus: "${POSTGRES_CPU_LIMIT:-2.0}"
+    mem_limit: 1g
+    cpus: 2.0
     shm_size: 256mb
     stop_grace_period: 60s
     logging: *default-logging
 
+volumes:
+  pgdata:
+    # Fixed name so a Dokploy project rename cannot orphan the data.
+    name: homelab-umami-pgdata
+
 networks:
+  # Postgres lives here only: no route out, no other stack can join.
   backend:
     internal: true
-  homelab_stack:
-    external: true
-    name: homelab_stack
+  # Non-internal bridge, required for the published dashboard port.
+  published: {}
+  # Created by hand on VM 201 (docker network create --internal homelab_analytics).
+  # Only `umami` joins it, never `postgres`; each public site's nginx joins it too.
   homelab_analytics:
     external: true
     name: homelab_analytics
